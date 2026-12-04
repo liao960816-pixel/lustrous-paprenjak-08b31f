@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RPG 職場冒險公會 | 遊戲化管理探索問卷</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Tone.js for procedural RPG sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Noto Sans TC & Orbitron -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        rpg: ['"Orbitron"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        rpg: {
+                            bg: '#090d16',
+                            panel: '#111827',
+                            card: '#1a2333',
+                            border: '#2d3b55',
+                            gold: '#fbbf24',
+                            neon: '#38bdf8',
+                            purple: '#a855f7',
+                            emerald: '#10b981',
+                            danger: '#f43f5e'
+                        }
+                    },
+                    animation: {
+                        'pulse-glow': 'pulseGlow 2s infinite',
+                        'float': 'float 3s ease-in-out infinite',
+                        'pop-in': 'popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'shake': 'shake 0.4s ease-in-out'
+                    },
+                    keyframes: {
+                        pulseGlow: {
+                            '0%, 100%': { boxShadow: '0 0 12px rgba(56, 189, 248, 0.35)' },
+                            '50%': { boxShadow: '0 0 24px rgba(56, 189, 248, 0.7)' },
+                        },
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0px)' },
+                            '50%': { transform: 'translateY(-6px)' },
+                        },
+                        popIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.85) translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+                        },
+                        shake: {
+                            '0%, 100%': { transform: 'translateX(0)' },
+                            '20%, 60%': { transform: 'translateX(-6px)' },
+                            '40%, 80%': { transform: 'translateX(6px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #090d16;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(168, 85, 247, 0.08) 0%, transparent 40%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #090d16; }
+        ::-webkit-scrollbar-thumb { background: #2d3b55; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+
+        .rpg-panel {
+            background: linear-gradient(145deg, rgba(26, 35, 51, 0.92), rgba(15, 23, 42, 0.96));
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(10px);
+        }
+
+        .option-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .option-btn:hover {
+            transform: translateX(4px);
+            border-color: rgba(56, 189, 248, 0.6);
+            background: rgba(56, 189, 248, 0.08);
+        }
+        .option-btn.selected {
+            border-color: #fbbf24;
+            background: linear-gradient(90deg, rgba(251, 191, 36, 0.18), rgba(251, 191, 36, 0.05));
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.2);
+        }
+        .option-btn.selected .option-indicator {
+            background-color: #fbbf24;
+            border-color: #fbbf24;
+            color: #090d16;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-rpg-neon selection:text-slate-900">
+
+    <!-- 頂部固定：玩家狀態欄 (Player Status Bar) -->
+    <header id="player-hud" class="sticky top-0 z-40 bg-slate-950/90 border-b border-slate-800/90 backdrop-blur-md shadow-lg transition-all duration-300">
+        <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+                <!-- 左側：玩家頭像與等級 -->
+                <div class="flex items-center gap-3">
+                    <div class="relative w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500 via-purple-600 to-sky-500 p-0.5 shadow-md">
+                        <div class="w-full h-full bg-slate-900 rounded-[10px] flex items-center justify-center text-rpg-gold text-lg">
+                            <i class="fa-solid fa-hat-wizard"></i>
+                        </div>
+                        <span id="hud-lv-badge" class="absolute -bottom-1.5 -right-1.5 bg-rpg-gold text-slate-950 font-rpg font-black text-[10px] px-1.5 py-0.5 rounded-md border border-slate-950 shadow">
+                            LV.1
+                        </span>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm sm:text-base text-slate-100 tracking-wide">職場冒險者</span>
+                            <span id="hud-stage-tag" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-500/15 text-rpg-neon border border-sky-500/30">
+                                準備啟程
+                            </span>
+                        </div>
+                        <!-- EXP 經驗值條 -->
+                        <div class="flex items-center gap-2 mt-1">
+                            <span class="font-rpg text-[11px] font-bold text-rpg-gold">EXP</span>
+                            <div class="w-28 sm:w-44 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700 p-[1px]">
+                                <div id="hud-exp-bar" class="h-full bg-gradient-to-r from-sky-400 via-purple-400 to-amber-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <span id="hud-exp-text" class="font-rpg text-[11px] text-slate-400">0 / 2300</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 中間/右側：任務進度、徽章櫃與音效開關 -->
+                <div class="flex items-center gap-2 sm:gap-4 ml-auto">
+                    <!-- 成就徽章櫃 -->
+                    <div class="hidden md:flex items-center gap-1.5 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-800" title="已解鎖成就徽章">
+                        <span class="text-[11px] text-slate-400 mr-1"><i class="fa-solid fa-medal text-rpg-gold"></i> 徽章</span>
+                        <div id="hud-badges" class="flex items-center gap-1.5">
+                            <!-- 由 JS 動態渲染 6 個徽章槽位 -->
+                        </div>
+                    </div>
+
+                    <!-- 已完成任務數 -->
+                    <div class="bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-800 text-right">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wider">任務進度</div>
+                        <div class="font-rpg text-xs sm:text-sm font-bold text-rpg-neon">
+                            <span id="hud-completed-count">0</span> / 23
+                        </div>
+                    </div>
+
+                    <!-- 音效切換按鈕 -->
+                    <button id="sound-toggle-btn" onclick="toggleSound()" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 transition cursor-pointer" title="切換遊戲音效">
+                        <i id="sound-icon" class="fa-solid fa-volume-high text-rpg-neon"></i>
+                    </button>
+
+                    <!-- 研究者專用：資料收集設定按鈕 -->
+                    <button onclick="openResearcherModal()" class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 transition relative cursor-pointer" title="研究者後台與資料收集設定">
+                        <i class="fa-solid fa-gear text-amber-400"></i>
+                        <span id="db-count-dot" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-slate-950 font-rpg text-[9px] font-black flex items-center justify-center">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 研究者專用設定彈窗 (Google Sheets 串接與多筆樣本管理) -->
+    <div id="researcher-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="rpg-panel rounded-3xl max-w-lg w-full p-6 sm:p-7 animate-pop-in relative">
+            <button onclick="closeResearcherModal()" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="flex items-center gap-2.5 text-rpg-gold font-bold text-lg mb-2">
+                <i class="fa-solid fa-server"></i>
+                <span>研究者專用：線上資料收集設定</span>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed mb-4">
+                貼上你的 <span class="text-sky-300 font-bold">Google Apps Script 網頁應用程式網址</span>，受訪者每次完成通關時，系統將自動把「時間戳記、觸發的隱蔽路徑（A/B/C）、傾向分數與全部作答」傳送至你的 Google 試算表。
+            </p>
+
+            <div class="space-y-3 mb-5">
+                <label class="block text-xs font-bold text-slate-300">Google Apps Script Web App URL：</label>
+                <input id="gas-url-input" type="url" placeholder="https://script.google.com/macros/s/xxxxx/exec"
+                    class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-rpg-neon p-3 text-xs text-slate-100 placeholder-slate-600 outline-none">
+                <div class="flex items-center justify-between gap-2">
+                    <button onclick="saveGasUrl()" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i>儲存串接網址
+                    </button>
+                    <button onclick="copyGasTemplate()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-code mr-1"></i>複製 Apps Script 後端程式碼
+                    </button>
+                </div>
+            </div>
+
+            <div class="border-t border-slate-800 pt-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-bold text-slate-300">
+                        本機已累積樣本數：<span id="local-records-count" class="font-rpg text-emerald-400 text-sm">0</span> 筆
+                    </span>
+                    <button onclick="clearLocalRecords()" class="text-[11px] text-rose-400 hover:underline cursor-pointer">清空本機紀錄</button>
+                </div>
+                <button onclick="exportAllLocalCSV()" class="w-full py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-file-csv"></i>
+                    <span>匯出所有本機累積受訪者 CSV 總表</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 浮動特效通知層 (LEVEL UP / 徽章解鎖 / 警告提示) -->
+    <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-md px-4"></div>
+
+    <!-- 主內容區 -->
+    <main class="flex-grow max-w-4xl w-full mx-auto px-4 py-6 sm:py-10">
+
+        <!-- 畫面 1：歡迎封面 (Welcome Screen) -->
+        <section id="welcome-screen" class="rpg-panel rounded-3xl p-6 sm:p-10 text-center relative overflow-hidden animate-pop-in">
+            <!-- 裝飾光暈 -->
+            <div class="absolute -top-24 -left-24 w-56 h-56 bg-sky-500/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -right-24 w-56 h-56 bg-purple-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-rpg-gold text-xs sm:text-sm font-bold mb-5 animate-float">
+                <i class="fa-solid fa-scroll"></i> 冒險者公會委託任務 • 學術研究調查
+            </div>
+
+            <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-white to-amber-300 mb-4 leading-tight">
+                職場命運試煉：<br class="sm:hidden">你的隱藏工作天賦
+            </h1>
+
+            <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed mb-8">
+                歡迎來到「職場冒險公會」！在接下來的 <span class="text-sky-300 font-bold">4 大章節</span>中，你將面對不同的職場日常情境抉擇。系統會根據你的直覺反應，<span class="text-amber-300 font-bold">動態展開專屬的試煉路線</span>。<br>
+                每完成一題可獲得 <span class="text-rpg-gold font-bold">+100 EXP</span>，通關後將揭曉你隱藏的<span class="text-emerald-300 font-bold">「職場人格屬性」</span>！
+            </p>
+
+            <!-- 關卡預覽卡片 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left max-w-2xl mx-auto mb-8">
+                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-user-astronaut"></i></div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">Chapter 1</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-100">序章：登錄</div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-signs-post"></i></div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">Chapter 2</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-100">命運十字路口</div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-route"></i></div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">Chapter 3</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-100">職場日常考驗</div>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-crown"></i></div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">Chapter 4</div>
+                        <div class="text-xs sm:text-sm font-bold text-slate-100">最終試煉匯合</div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="startAdventure()" class="group relative inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 text-slate-950 font-black text-base sm:text-lg shadow-[0_0_25px_rgba(251,191,36,0.45)] hover:shadow-[0_0_35px_rgba(251,191,36,0.75)] hover:scale-105 active:scale-95 transition-all cursor-pointer">
+                <i class="fa-solid fa-play"></i>
+                <span>接受委託，開始冒險！</span>
+            </button>
+            <p class="text-xs text-slate-500 mt-4">預計耗時約 1～2 分鐘 • 共 13 道動態任務題</p>
+        </section>
+
+        <!-- 畫面 2：關卡任務進行中 (Stage Quest Screen) -->
+        <section id="stage-screen" class="hidden space-y-6">
+            <!-- 關卡進度條指示器 -->
+            <div class="flex items-center justify-between gap-1.5 sm:gap-2 px-1" id="stage-stepper">
+                <!-- 由 JS 渲染 6 關進度點 -->
+            </div>
+
+            <!-- 關卡主容器 -->
+            <div id="stage-card" class="rpg-panel rounded-3xl p-5 sm:p-8 animate-pop-in">
+                <!-- 關卡標題與徽章預告 -->
+                <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5 mb-6">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1.5">
+                            <span id="stage-badge-label" class="font-rpg text-xs font-extrabold px-2.5 py-1 rounded-lg bg-sky-500/20 text-rpg-neon border border-sky-500/30">
+                                STAGE 1 / 6
+                            </span>
+                            <span id="stage-reward-preview" class="text-xs text-rpg-gold font-medium">
+                                <i class="fa-solid fa-award mr-1"></i>通關解鎖徽章
+                            </span>
+                        </div>
+                        <h2 id="stage-title" class="text-2xl sm:text-3xl font-black text-white tracking-wide">
+                            關卡名稱
+                        </h2>
+                    </div>
+                </div>
+
+                <!-- 情境故事卷軸卡片 (僅 Stage 2, 3, 4 顯示) -->
+                <div id="scenario-box" class="hidden mb-7 rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-slate-800/90 to-slate-900 border-l-4 border-rpg-gold shadow-inner">
+                    <div class="flex items-center gap-2 text-rpg-gold font-bold text-sm sm:text-base mb-2">
+                        <i id="scenario-icon" class="fa-solid fa-scroll"></i>
+                        <span id="scenario-heading">情境任務簡報</span>
+                    </div>
+                    <p id="scenario-text" class="text-slate-200 text-sm sm:text-base leading-relaxed"></p>
+                </div>
+
+                <!-- 題目列表容器 -->
+                <div id="questions-container" class="space-y-6">
+                    <!-- 由 JS 動態生成當前關卡的題目 -->
+                </div>
+
+                <!-- 底部導航按鈕 -->
+                <div class="mt-8 pt-6 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
+                    <button id="prev-btn" onclick="prevStage()" class="px-5 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 font-bold text-sm flex items-center gap-2 border border-slate-700 transition cursor-pointer">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        <span>返回上一關</span>
+                    </button>
+
+                    <button id="next-btn" onclick="nextStage()" class="ml-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-black text-sm sm:text-base flex items-center gap-2.5 shadow-[0_0_20px_rgba(56,189,248,0.35)] hover:scale-[1.02] active:scale-95 transition cursor-pointer">
+                        <span id="next-btn-text">完成本關並前進</span>
+                        <i id="next-btn-icon" class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 畫面 3：冒險結算與職場玩家屬性圖鑑 (Result Screen) -->
+        <section id="result-screen" class="hidden space-y-6 animate-pop-in">
+            <div class="rpg-panel rounded-3xl p-6 sm:p-10 relative overflow-hidden">
+                <!-- 頂部通關橫幅 -->
+                <div class="text-center mb-8">
+                    <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-rpg text-xs sm:text-sm font-bold mb-3">
+                        <i class="fa-solid fa-circle-check"></i> ALL QUESTS COMPLETED • MAX LV.4
+                    </div>
+                    <h2 class="text-3xl sm:text-4xl font-black text-white mb-2">試煉通關！隱藏職場人格揭曉</h2>
+                    <p class="text-slate-400 text-sm">你已獲得 <span class="text-rpg-gold font-bold">1,300 EXP</span> 並解鎖全部 4 枚榮譽徽章！<span id="sync-status-badge" class="ml-1 text-emerald-400"></span></p>
+                </div>
+
+                <!-- 玩家稱號與屬性分析卡片 -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+                    <!-- 左側：專屬稱號卡 -->
+                    <div class="lg:col-span-5 bg-gradient-to-b from-slate-900 to-slate-950 border border-amber-500/40 rounded-2xl p-6 flex flex-col items-center text-center justify-center relative shadow-[0_0_30px_rgba(251,191,36,0.12)]">
+                        <div class="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500 via-purple-500 to-sky-400 p-0.5 mb-4 shadow-lg animate-float">
+                            <div class="w-full h-full bg-slate-900 rounded-[14px] flex items-center justify-center text-4xl text-rpg-gold" id="result-archetype-icon">
+                                <i class="fa-solid fa-crown"></i>
+                            </div>
+                        </div>
+                        <div class="text-xs font-bold tracking-widest text-rpg-neon uppercase mb-1">系統觸發路線與人格屬性</div>
+                        <h3 id="result-archetype-title" class="text-2xl font-black text-rpg-gold mb-2">穩健秩序守護者</h3>
+                        <div id="result-branch-tag" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 mb-3">
+                            隱藏分流路徑：路徑 A（傳統穩定規範）
+                        </div>
+                        <p id="result-archetype-desc" class="text-slate-300 text-xs sm:text-sm leading-relaxed">
+                            你在第二章的選擇展現了對明確規範與穩定節奏的重視，因此系統為你展開了專屬的深度試煉路線。
+                        </p>
+                    </div>
+
+                    <!-- 右側：三大管理情境偏好指數條 -->
+                    <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
+                        <div>
+                            <h4 class="text-base font-bold text-white mb-1 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-simple text-rpg-neon"></i> 潛在職場管理傾向能量條
+                            </h4>
+                            <p class="text-xs text-slate-400 mb-5">根據你在「命運十字路口」的直覺選擇計算出的隱性傾向權重</p>
+
+                            <div class="space-y-4">
+                                <!-- 傾向 A 指數 -->
+                                <div>
+                                    <div class="flex justify-between text-xs sm:text-sm font-bold mb-1.5">
+                                        <span class="text-slate-200"><i class="fa-solid fa-landmark text-slate-400 mr-1.5"></i>穩定規範傾向（傳統制度）</span>
+                                        <span id="score-a-text" class="font-rpg text-slate-300">0%</span>
+                                    </div>
+                                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="score-a-bar" class="h-full bg-gradient-to-r from-slate-400 to-sky-300 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                                    </div>
+                                </div>
+
+                                <!-- 傾向 B 指數 -->
+                                <div>
+                                    <div class="flex justify-between text-xs sm:text-sm font-bold mb-1.5">
+                                        <span class="text-amber-300"><i class="fa-solid fa-trophy text-amber-400 mr-1.5"></i>即時回饋競賽傾向（任務獎勵）</span>
+                                        <span id="score-b-text" class="font-rpg text-amber-300">0%</span>
+                                    </div>
+                                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="score-b-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                                    </div>
+                                </div>
+
+                                <!-- 傾向 C 指數 -->
+                                <div>
+                                    <div class="flex justify-between text-xs sm:text-sm font-bold mb-1.5">
+                                        <span class="text-purple-300"><i class="fa-solid fa-angles-up text-purple-400 mr-1.5"></i>累積成長升遷傾向（經驗升級）</span>
+                                        <span id="score-c-text" class="font-rpg text-purple-300">0%</span>
+                                    </div>
+                                    <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="score-c-bar" class="h-full bg-gradient-to-r from-purple-500 to-pink-400 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 已解鎖全部徽章展示 -->
+                        <div class="mt-6 pt-4 border-t border-slate-800">
+                            <div class="text-xs text-slate-400 mb-2.5 font-medium">已收集的冒險徽章 (4/4)：</div>
+                            <div id="result-badges-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <!-- 由 JS 填充 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 數據匯出與操作按鈕區 -->
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 mb-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-database text-emerald-400"></i> 問卷數據存檔與匯出
+                            </h4>
+                            <p class="text-xs text-slate-400 mt-0.5">可複製文字版作答紀錄或下載 CSV 檔案以供研究分析</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button onclick="copyResultsText()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer">
+                                <i class="fa-regular fa-copy"></i>
+                                <span>複製完整填答結果</span>
+                            </button>
+                            <button onclick="downloadCSV()" class="px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs sm:text-sm font-bold flex items-center gap-2 transition cursor-pointer">
+                                <i class="fa-solid fa-file-csv"></i>
+                                <span>下載 CSV 數據</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 底部操作：查看作答明細 / 重新挑戰 -->
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <button onclick="toggleAnswersReview()" class="text-xs sm:text-sm text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer">
+                        <i class="fa-solid fa-list-check mr-1"></i>展開 / 收合本次 13 題作答明細
+                    </button>
+                    <button onclick="restartAdventure()" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold border border-slate-700 flex items-center gap-2 transition cursor-pointer">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span>重新開始冒險</span>
+                    </button>
+                </div>
+
+                <!-- 可折疊作答明細 -->
+                <div id="answers-review-box" class="hidden mt-6 pt-6 border-t border-slate-800 space-y-3 max-h-96 overflow-y-auto pr-2">
+                    <!-- 由 JS 生成 -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="text-center py-5 text-xs text-slate-500 border-t border-slate-900/80">
+        RPG 職場管理探索系統 • 遊戲化管理學術問卷互動平台
+    </footer>
+
+    <!-- 隱藏的複製用 Textarea (確保 iFrame 環境相容性) -->
+    <textarea id="clipboard-helper" class="fixed -left-[9999px] top-0 opacity-0" readonly></textarea>
+
+    <script>
+        // ==========================================
+        // 1. 隱蔽式情境分流問卷資料庫（4 大章節，動態 13 題）
+        // ==========================================
+        const BASE_CHAPTERS = {
+            1: {
+                id: 1,
+                shortTitle: "序章登錄",
+                title: "第一章：序章 — 冒險者登錄",
+                badgeName: "初入公會",
+                badgeIcon: "fa-compass",
+                badgeColor: "text-sky-400",
+                scenario: null,
+                questions: [
+                    {
+                        id: "Q1",
+                        text: "1. 你的年級是？",
+                        type: "single",
+                        required: true,
+                        options: ["大一", "大二", "大三", "大四", "研究所", "其他"]
+                    },
+                    {
+                        id: "Q2",
+                        text: "2. 你過去是否聽過「遊戲化管理」這個概念？",
+                        type: "single",
+                        required: true,
+                        options: ["非常了解", "聽過且有基本了解", "聽過但不太了解", "完全沒聽過"]
+                    }
+                ]
+            },
+            2: {
+                id: 2,
+                shortTitle: "十字路口",
+                title: "第二章：命運十字路口",
+                badgeName: "直覺抉擇者",
+                badgeIcon: "fa-signs-post",
+                badgeColor: "text-amber-400",
+                scenario: {
+                    heading: "情境指引：初入職場的日常直覺",
+                    icon: "fa-signs-post",
+                    text: "請想像你剛進入一家新公司，以下題目沒有標準答案，請依照你的第一直覺選擇最符合你理想狀態的描述。"
+                },
+                questions: [
+                    {
+                        id: "Q3",
+                        text: "3. 在日常工作中，哪一種「工作節奏與回饋方式」最能讓你感到安心與投入？",
+                        type: "single",
+                        required: true,
+                        // 隱藏權重：不顯示 A/B/C 標籤，僅依選項計算傾向分數
+                        weightedOptions: [
+                            { label: "有明確的作業流程（SOP）與固定上下班時間，按部就班完成主管交辦事項，領取穩定薪資與年終獎金。", weights: { A: 3, B: 0, C: 0 } },
+                            { label: "日常工作被拆解成不同任務，每完成一項就能立刻獲得點數、徽章或看到即時表現排行，達標可兌換獎品。", weights: { A: 0, B: 3, C: 0 } },
+                            { label: "每次完成日常工作或額外專案都能累積成長點數，當累積達到一定門檻就能晉升職級並獲得調薪。", weights: { A: 0, B: 0, C: 3 } }
+                        ]
+                    },
+                    {
+                        id: "Q4",
+                        text: "4. 當你在工作上遇到挑戰或額外任務時，下列哪一種狀況最能驅動你主動付出？",
+                        type: "single",
+                        required: true,
+                        weightedOptions: [
+                            { label: "清楚知道這是職責範圍內的本分，只要穩定達成年度考核標準，就能獲得穩健的保障與年資累積。", weights: { A: 2, B: 0, C: 0 } },
+                            { label: "完成後能立刻在團隊榜單上獲得公開表揚、限定徽章或實質的即時獎勵。", weights: { A: 0, B: 2, C: 0 } },
+                            { label: "這些歷練能加速累積我的晉升門檻，讓我比別人更快解鎖下一個職級與薪資階段。", weights: { A: 0, B: 0, C: 2 } }
+                        ]
+                    }
+                ]
+            },
+            3: {
+                id: 3,
+                shortTitle: "日常考驗",
+                // 無論觸發 A、B 或 C，受訪者看到的標題與圖示完全一致，不揭露管理模式名稱
+                title: "第三章：職場日常考驗",
+                badgeName: "試煉突破者",
+                badgeIcon: "fa-route",
+                badgeColor: "text-purple-400",
+                scenario: {
+                    heading: "情境延伸：日常工作體驗探索",
+                    icon: "fa-briefcase",
+                    text: "延續你剛剛偏好的工作節奏，請進一步評估在這樣的工作環境下，你對以下日常狀況的真實感受。"
+                },
+                branches: {
+                    A: [
+                        {
+                            id: "Q5_A",
+                            text: "5. 在這種規則穩定、按年資與年度考核評估的環境下，你是否能長期維持穩定的工作動力？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        },
+                        {
+                            id: "Q6_A",
+                            text: "6. 沒有即時的獎勵或排名機制，只靠固定薪資與半年／一年一次的考核，你會覺得工作容易單調、缺乏新鮮感嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        },
+                        {
+                            id: "Q7_A",
+                            text: "7. 對於依據「年資與主管年度考核」來決定升遷與獎金的方式，你認為公平且合理嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        }
+                    ],
+                    B: [
+                        {
+                            id: "Q5_B",
+                            text: "5. 你喜歡透過公開排行榜與其他同事比較工作表現嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常喜歡", "喜歡", "普通", "不喜歡", "非常不喜歡"]
+                        },
+                        {
+                            id: "Q6_B",
+                            text: "6. 在這種即時回饋機制下，哪一種獎勵最能吸引你衝刺任務？",
+                            type: "single",
+                            required: true,
+                            options: ["現金或獎金", "商品或禮品", "額外休假", "徽章或公開表揚", "升遷或學習機會", "團隊獎勵"]
+                        },
+                        {
+                            id: "Q7_B",
+                            text: "7. 如果因為某段時間排名較低而感到挫折，你會因此降低工作熱情嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        }
+                    ],
+                    C: [
+                        {
+                            id: "Q5_C",
+                            text: "5. 如果累積的點數或經驗值能直接掛鉤升職與加薪，你會更願意努力工作嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        },
+                        {
+                            id: "Q6_C",
+                            text: "6. 為了加速累積升級門檻，你願意主動承接日常以外的額外專案嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常願意", "願意", "看情況", "不太願意", "完全不願意"]
+                        },
+                        {
+                            id: "Q7_C",
+                            text: "7. 你認為這種階段式升級制度能讓你對未來職涯有更明確的目標嗎？",
+                            type: "single",
+                            required: true,
+                            options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                        }
+                    ]
+                }
+            },
+            4: {
+                id: 4,
+                shortTitle: "最終試煉",
+                title: "第四章：最終試煉 — 潛在影響與總結",
+                badgeName: "全能通關者",
+                badgeIcon: "fa-crown",
+                badgeColor: "text-emerald-400",
+                scenario: null,
+                questions: [
+                    {
+                        id: "Q8",
+                        text: "8. 如果公司導入積分、排行榜或經驗值來評估員工表現，你最擔心出現哪些問題？（可複選）",
+                        type: "multiple",
+                        required: true,
+                        exclusiveOption: "沒有特別擔心",
+                        options: [
+                            "工作壓力增加",
+                            "員工之間競爭過於激烈",
+                            "評分標準不公平",
+                            "過度重視數字，忽略工作品質",
+                            "為了獎勵而忽略工作本身",
+                            "為了累積點數而犧牲休息時間",
+                            "同事之間合作意願降低",
+                            "沒有特別擔心"
+                        ]
+                    },
+                    {
+                        id: "Q9",
+                        text: "9. 如果公司過度強調數字與獎勵，你認為員工可能會逐漸失去對工作本身的興趣嗎？",
+                        type: "single",
+                        required: true,
+                        options: ["非常同意", "同意", "普通", "不同意", "非常不同意"]
+                    },
+                    {
+                        id: "Q10",
+                        text: "10. 如果原本吸引你的獎勵不再有吸引力，你認為自己還會保持工作熱情嗎？",
+                        type: "single",
+                        required: true,
+                        options: ["一定會", "應該會", "不確定", "應該不會", "一定不會"]
+                    },
+                    {
+                        id: "Q11",
+                        text: "11. 你認為公司應該如何避免這類制度帶來的負面影響？（可複選）",
+                        type: "multiple",
+                        required: true,
+                        options: [
+                            "建立公平透明的評分制度",
+                            "不應只重視個人排名，也應鼓勵團隊合作",
+                            "設定合理的工作目標",
+                            "重視工作品質，而不只是完成數量",
+                            "保留員工自主性，不強迫參與競賽",
+                            "避免讓額外工作成為累積獎勵的必要條件",
+                            "重視員工的休息與工作生活平衡"
+                        ]
+                    },
+                    {
+                        id: "Q12",
+                        text: "12. 整體而言，如果未來進入職場，你願意加入採用「任務獎勵」或「經驗值升級」這類管理模式的公司嗎？",
+                        type: "single",
+                        required: true,
+                        options: ["非常願意", "願意", "普通", "不願意", "非常不願意"]
+                    },
+                    {
+                        id: "Q13",
+                        text: "13. 你對這類管理模式還有什麼想法或建議？（選填）",
+                        type: "text",
+                        required: false,
+                        placeholder: "請輸入你的想法、建議或對不同管理制度的看法（可留空直接通關）..."
+                    }
+                ]
+            }
+        };
+
+        // ==========================================
+        // 2. 遊戲狀態管理 (State)
+        // ==========================================
+        const TOTAL_QUESTS = 13;
+        const EXP_PER_QUEST = 100;
+        const STORAGE_KEY_RECORDS = "rpg_branching_survey_records_v1";
+        const STORAGE_KEY_GAS_URL = "rpg_branching_survey_gas_url_v1";
+
+        let currentChapterNum = 1; // 1 ~ 4
+        let activeBranch = "A"; // 'A' | 'B' | 'C' (根據第二章動態計算)
+        let branchScores = { A: 0, B: 0, C: 0 };
+        let answers = {}; // { questionId: value or [values] }
+        let unlockedBadges = new Set();
+        let currentLevel = 1;
+        let soundEnabled = true;
+        let audioInitialized = false;
+
+        // 動態取得目前章節物件（第三章會依據 activeBranch 動態組合題目）
+        function getChapterObj(chapNum) {
+            const base = BASE_CHAPTERS[chapNum];
+            if (chapNum === 3) {
+                return {
+                    ...base,
+                    questions: base.branches[activeBranch]
+                };
+            }
+            return base;
+        }
+
+        function getActiveStagesList() {
+            return [1, 2, 3, 4].map(num => getChapterObj(num));
+        }
+
+        // 根據 Q3 與 Q4 的作答重新計算隱蔽分流傾向
+        function recalculateBranching() {
+            const scores = { A: 0, B: 0, C: 0 };
+            const q3 = BASE_CHAPTERS[2].questions[0];
+            const q4 = BASE_CHAPTERS[2].questions[1];
+
+            if (answers["Q3"]) {
+                const opt = q3.weightedOptions.find(o => o.label === answers["Q3"]);
+                if (opt) {
+                    scores.A += opt.weights.A;
+                    scores.B += opt.weights.B;
+                    scores.C += opt.weights.C;
+                }
+            }
+            if (answers["Q4"]) {
+                const opt = q4.weightedOptions.find(o => o.label === answers["Q4"]);
+                if (opt) {
+                    scores.A += opt.weights.A;
+                    scores.B += opt.weights.B;
+                    scores.C += opt.weights.C;
+                }
+            }
+
+            branchScores = scores;
+
+            // 找出最高分路徑（Q3 權重為 3、Q4 權重為 2，確保不會平手；若極端狀況則預設順延）
+            let best = "A";
+            if (scores.B > scores[best]) best = "B";
+            if (scores.C > scores[best]) best = "C";
+
+            // 如果受訪者修改了第二章答案導致分支切換，清除舊分支的殘留作答
+            if (activeBranch !== best) {
+                ["A", "B", "C"].forEach(b => {
+                    if (b !== best) {
+                        BASE_CHAPTERS[3].branches[b].forEach(q => {
+                            delete answers[q.id];
+                        });
+                    }
+                });
+                activeBranch = best;
+            }
+        }
+
+        // ==========================================
+        // 3. Tone.js 合成 RPG 音效系統
+        // ==========================================
+        async function initAudio() {
+            if (!audioInitialized && typeof Tone !== 'undefined') {
+                try {
+                    await Tone.start();
+                    audioInitialized = true;
+                } catch (e) {
+                    console.warn("Audio context init deferred", e);
+                }
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('sound-icon');
+            if (soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-rpg-neon';
+                playSound('click');
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-500';
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') Tone.context.resume();
+                const synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.3 }
+                }).toDestination();
+                synth.volume.value = -10;
+
+                const now = Tone.now();
+                if (type === 'click') {
+                    synth.triggerAttackRelease("C5", "32n", now);
+                } else if (type === 'exp') {
+                    synth.triggerAttackRelease("E5", "32n", now);
+                    synth.triggerAttackRelease("A5", "16n", now + 0.06);
+                } else if (type === 'levelup') {
+                    synth.triggerAttackRelease(["C5", "E5", "G5"], "16n", now);
+                    synth.triggerAttackRelease(["C6"], "8n", now + 0.18);
+                } else if (type === 'error') {
+                    const errSynth = new Tone.Synth({ oscillator: { type: "sawtooth" } }).toDestination();
+                    errSynth.volume.value = -14;
+                    errSynth.triggerAttackRelease("G2", "16n", now);
+                    errSynth.triggerAttackRelease("F#2", "8n", now + 0.1);
+                } else if (type === 'victory') {
+                    synth.triggerAttackRelease("C5", "16n", now);
+                    synth.triggerAttackRelease("E5", "16n", now + 0.1);
+                    synth.triggerAttackRelease("G5", "16n", now + 0.2);
+                    synth.triggerAttackRelease(["C6", "E6", "G6"], "4n", now + 0.32);
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 4. 初始化與 HUD 狀態更新
+        // ==========================================
+        function renderHudBadges() {
+            const container = document.getElementById('hud-badges');
+            const stages = getActiveStagesList();
+            container.innerHTML = stages.map(stage => {
+                const isUnlocked = unlockedBadges.has(stage.id);
+                return `
+                    <div class="w-7 h-7 rounded-lg flex items-center justify-center border transition-all duration-300 ${
+                        isUnlocked 
+                        ? `bg-slate-800 border-amber-400/60 ${stage.badgeColor} shadow-[0_0_8px_rgba(251,191,36,0.3)]` 
+                        : 'bg-slate-950/80 border-slate-800 text-slate-600'
+                    }" title="${isUnlocked ? '已解鎖：' + stage.badgeName : '未解鎖：' + stage.badgeName}">
+                        <i class="fa-solid ${stage.badgeIcon} text-xs"></i>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function getAnsweredCount() {
+            let count = 0;
+            const stages = getActiveStagesList();
+            stages.forEach(stage => {
+                stage.questions.forEach(q => {
+                    const val = answers[q.id];
+                    if (q.type === 'single' && val) count++;
+                    else if (q.type === 'multiple' && Array.isArray(val) && val.length > 0) count++;
+                    else if (q.type === 'text' && typeof val === 'string' && val.trim().length > 0) count++;
+                });
+            });
+            return count;
+        }
+
+        function updateHUD(isFinalComplete = false) {
+            const answeredCount = isFinalComplete ? TOTAL_QUESTS : getAnsweredCount();
+            const exp = answeredCount * EXP_PER_QUEST;
+            const maxExp = TOTAL_QUESTS * EXP_PER_QUEST;
+            const pct = Math.min(100, Math.round((exp / maxExp) * 100));
+
+            // 計算等級 (LV.1 ~ LV.4)
+            const newLevel = isFinalComplete ? 4 : Math.min(4, Math.floor(answeredCount / 3) + 1);
+            if (newLevel > currentLevel) {
+                currentLevel = newLevel;
+                showToast(`LEVEL UP! 冒險者等級提升至 LV.${currentLevel}！`, 'levelup');
+            }
+
+            document.getElementById('hud-lv-badge').textContent = `LV.${currentLevel}`;
+            document.getElementById('hud-exp-bar').style.width = `${pct}%`;
+            document.getElementById('hud-exp-text').textContent = `${exp} / ${maxExp}`;
+            document.getElementById('hud-completed-count').textContent = answeredCount;
+
+            if (isFinalComplete) {
+                document.getElementById('hud-stage-tag').textContent = "試煉全通關";
+            } else if (!document.getElementById('stage-screen').classList.contains('hidden')) {
+                document.getElementById('hud-stage-tag').textContent = `Chapter ${currentChapterNum}：${getChapterObj(currentChapterNum).shortTitle}`;
+            }
+
+            renderHudBadges();
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let styles = "bg-slate-900/95 border-sky-400 text-sky-200";
+            let icon = "fa-sparkles";
+
+            if (type === 'levelup') {
+                styles = "bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-amber-950/95 border-amber-400 text-rpg-gold shadow-[0_0_25px_rgba(251,191,36,0.5)]";
+                icon = "fa-angles-up";
+                playSound('levelup');
+            } else if (type === 'badge') {
+                styles = "bg-gradient-to-r from-purple-950/95 to-slate-900/95 border-purple-400 text-purple-200 shadow-[0_0_20px_rgba(168,85,247,0.45)]";
+                icon = "fa-medal";
+            } else if (type === 'error') {
+                styles = "bg-rose-950/95 border-rose-500 text-rose-200 shadow-[0_0_20px_rgba(244,63,94,0.4)]";
+                icon = "fa-triangle-exclamation";
+                playSound('error');
+            } else if (type === 'success') {
+                styles = "bg-emerald-950/95 border-emerald-400 text-emerald-200";
+                icon = "fa-circle-check";
+                playSound('exp');
+            }
+
+            toast.className = `px-4 py-2.5 rounded-2xl border backdrop-blur-md text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-pop-in ${styles}`;
+            toast.innerHTML = `<i class="fa-solid ${icon} text-base"></i><span>${message}</span>`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-10px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // ==========================================
+        // 5. 遊戲流程控制與關卡渲染
+        // ==========================================
+        async function startAdventure() {
+            await initAudio();
+            playSound('levelup');
+            document.getElementById('welcome-screen').classList.add('hidden');
+            document.getElementById('stage-screen').classList.remove('hidden');
+            currentChapterNum = 1;
+            renderStage();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderStepper() {
+            const stepper = document.getElementById('stage-stepper');
+            const stages = getActiveStagesList();
+            stepper.innerHTML = stages.map(s => {
+                const isCurrent = s.id === currentChapterNum;
+                const isDone = unlockedBadges.has(s.id);
+                return `
+                    <div class="flex-1 flex flex-col items-center gap-1.5">
+                        <div class="w-full h-2 rounded-full transition-all duration-300 ${
+                            isCurrent ? 'bg-rpg-neon shadow-[0_0_10px_#38bdf8]' : 
+                            isDone ? 'bg-rpg-gold' : 'bg-slate-800'
+                        }"></div>
+                        <span class="text-[10px] sm:text-xs font-bold hidden sm:block ${
+                            isCurrent ? 'text-rpg-neon' : isDone ? 'text-rpg-gold' : 'text-slate-500'
+                        }">${s.shortTitle}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderStage() {
+            const stage = getChapterObj(currentChapterNum);
+            renderStepper();
+            updateHUD();
+
+            const stageCard = document.getElementById('stage-card');
+            stageCard.classList.remove('animate-pop-in');
+            void stageCard.offsetWidth;
+            stageCard.classList.add('animate-pop-in');
+
+            document.getElementById('stage-badge-label').textContent = `CHAPTER ${stage.id} / 4`;
+            document.getElementById('stage-reward-preview').innerHTML = `<i class="fa-solid ${stage.badgeIcon} mr-1"></i>章節徽章：【${stage.badgeName}】`;
+            document.getElementById('stage-title').textContent = stage.title;
+
+            // 情境故事卡片
+            const scenarioBox = document.getElementById('scenario-box');
+            if (stage.scenario) {
+                scenarioBox.classList.remove('hidden');
+                document.getElementById('scenario-icon').className = `fa-solid ${stage.scenario.icon}`;
+                document.getElementById('scenario-heading').textContent = stage.scenario.heading;
+                document.getElementById('scenario-text').textContent = stage.scenario.text;
+            } else {
+                scenarioBox.classList.add('hidden');
+            }
+
+            // 渲染題目
+            const qContainer = document.getElementById('questions-container');
+            qContainer.innerHTML = stage.questions.map(q => renderQuestionHTML(q)).join('');
+
+            // 按鈕狀態
+            const prevBtn = document.getElementById('prev-btn');
+            prevBtn.style.visibility = currentChapterNum === 1 ? 'hidden' : 'visible';
+
+            const nextBtnText = document.getElementById('next-btn-text');
+            const nextBtnIcon = document.getElementById('next-btn-icon');
+            if (currentChapterNum === 4) {
+                nextBtnText.textContent = "完成試煉，揭曉隱藏天賦！";
+                nextBtnIcon.className = "fa-solid fa-crown text-rpg-gold";
+            } else {
+                nextBtnText.textContent = `完成本章，前往下一章`;
+                nextBtnIcon.className = "fa-solid fa-arrow-right";
+            }
+        }
+
+        function renderQuestionHTML(q) {
+            const currentVal = answers[q.id];
+            const isAnswered = q.type === 'single' ? !!currentVal : 
+                               q.type === 'multiple' ? (Array.isArray(currentVal) && currentVal.length > 0) : 
+                               (typeof currentVal === 'string' && currentVal.trim().length > 0);
+
+            let inputHTML = '';
+            // 支援一般選項與隱藏權重選項
+            const optionList = q.weightedOptions ? q.weightedOptions.map(o => o.label) : q.options;
+
+            if (q.type === 'single') {
+                // 若選項文字較長（如第二章情境選擇），改用單欄排版提升閱讀性
+                const isLongOption = optionList.some(o => o.length > 18);
+                const gridClass = isLongOption ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2";
+
+                inputHTML = `<div class="grid ${gridClass} gap-2.5 mt-3">
+                    ${optionList.map((opt, i) => {
+                        const isSelected = currentVal === opt;
+                        const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+                        return `
+                            <button type="button" onclick="selectSingle('${q.id}', '${opt.replace(/'/g, "\\'")}')" 
+                                class="option-btn text-left p-3.5 rounded-xl border border-slate-700/80 bg-slate-900/70 flex items-center gap-3 cursor-pointer ${isSelected ? 'selected' : ''}">
+                                <span class="option-indicator w-6 h-6 rounded-full border border-slate-600 flex items-center justify-center font-rpg text-xs font-bold shrink-0 text-slate-400">
+                                    ${isSelected ? '<i class="fa-solid fa-check text-[11px]"></i>' : letters[i]}
+                                </span>
+                                <span class="text-sm font-medium leading-relaxed ${isSelected ? 'text-white font-bold' : 'text-slate-200'}">${opt}</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>`;
+            } else if (q.type === 'multiple') {
+                const selectedArr = Array.isArray(currentVal) ? currentVal : [];
+                inputHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3">
+                    ${optionList.map((opt) => {
+                        const isSelected = selectedArr.includes(opt);
+                        return `
+                            <button type="button" onclick="toggleMultiple('${q.id}', '${opt.replace(/'/g, "\\'")}')" 
+                                class="option-btn text-left p-3.5 rounded-xl border border-slate-700/80 bg-slate-900/70 flex items-center gap-3 cursor-pointer ${isSelected ? 'selected' : ''}">
+                                <span class="option-indicator w-6 h-6 rounded-md border border-slate-600 flex items-center justify-center text-xs shrink-0 text-slate-400">
+                                    ${isSelected ? '<i class="fa-solid fa-check"></i>' : ''}
+                                </span>
+                                <span class="text-sm font-medium ${isSelected ? 'text-white font-bold' : 'text-slate-200'}">${opt}</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>`;
+            } else if (q.type === 'text') {
+                inputHTML = `<div class="mt-3">
+                    <textarea id="q-text-${q.id}" rows="3" oninput="handleTextInput('${q.id}', this.value)"
+                        placeholder="${q.placeholder || ''}"
+                        class="w-full rounded-xl bg-slate-900/90 border border-slate-700 focus:border-rpg-neon focus:ring-1 focus:ring-rpg-neon p-3.5 text-sm text-slate-100 placeholder-slate-500 outline-none transition">${currentVal || ''}</textarea>
+                </div>`;
+            }
+
+            return `
+                <div id="question-block-${q.id}" class="p-4 sm:p-5 rounded-2xl bg-slate-950/50 border ${isAnswered ? 'border-emerald-500/30' : 'border-slate-800/90'} transition-colors">
+                    <div class="flex items-start justify-between gap-2">
+                        <h3 class="text-base sm:text-lg font-bold text-slate-100 leading-snug">
+                            ${q.text}
+                        </h3>
+                        <span class="shrink-0 text-[11px] font-rpg px-2 py-0.5 rounded-md ${isAnswered ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-slate-400'}">
+                            ${isAnswered ? 'DONE +100' : (q.required ? '必解 +100' : '選填 +100')}
+                        </span>
+                    </div>
+                    ${inputHTML}
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 6. 題目作答互動處理
+        // ==========================================
+        function selectSingle(qId, option) {
+            const wasEmpty = !answers[qId];
+            answers[qId] = option;
+
+            // 若為第二章分流題，即時計算隱藏分流路徑
+            if (qId === "Q3" || qId === "Q4") {
+                recalculateBranching();
+            }
+
+            playSound(wasEmpty ? 'exp' : 'click');
+            rerenderSingleQuestion(qId);
+            updateHUD();
+        }
+
+        function toggleMultiple(qId, option) {
+            if (!Array.isArray(answers[qId])) answers[qId] = [];
+            const wasEmpty = answers[qId].length === 0;
+            const qObj = findQuestionById(qId);
+            const exclusive = qObj ? qObj.exclusiveOption : null;
+
+            const idx = answers[qId].indexOf(option);
+            if (idx > -1) {
+                answers[qId].splice(idx, 1);
+            } else {
+                if (exclusive && option === exclusive) {
+                    answers[qId] = [option];
+                } else {
+                    if (exclusive) {
+                        answers[qId] = answers[qId].filter(item => item !== exclusive);
+                    }
+                    answers[qId].push(option);
+                }
+            }
+
+            playSound(wasEmpty && answers[qId].length > 0 ? 'exp' : 'click');
+            rerenderSingleQuestion(qId);
+            updateHUD();
+        }
+
+        function handleTextInput(qId, val) {
+            answers[qId] = val;
+            updateHUD();
+            const badge = document.querySelector(`#question-block-${qId} span.font-rpg`);
+            if (badge) {
+                if (val.trim().length > 0) {
+                    badge.className = "shrink-0 text-[11px] font-rpg px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+                    badge.textContent = "DONE +100";
+                } else {
+                    badge.className = "shrink-0 text-[11px] font-rpg px-2 py-0.5 rounded-md bg-slate-800 text-slate-400";
+                    badge.textContent = "選填 +100";
+                }
+            }
+        }
+
+        function findQuestionById(qId) {
+            const stages = getActiveStagesList();
+            for (const s of stages) {
+                for (const q of s.questions) {
+                    if (q.id === qId) return q;
+                }
+            }
+            return null;
+        }
+
+        function rerenderSingleQuestion(qId) {
+            const qObj = findQuestionById(qId);
+            const block = document.getElementById(`question-block-${qId}`);
+            if (qObj && block) {
+                block.outerHTML = renderQuestionHTML(qObj);
+            }
+        }
+
+        // ==========================================
+        // 7. 驗證與前後關卡切換
+        // ==========================================
+        function validateCurrentStage() {
+            const stage = getChapterObj(currentChapterNum);
+            for (const q of stage.questions) {
+                if (!q.required) continue;
+                const val = answers[q.id];
+                const isValid = q.type === 'single' ? !!val : (Array.isArray(val) && val.length > 0);
+                if (!isValid) {
+                    const block = document.getElementById(`question-block-${q.id}`);
+                    if (block) {
+                        block.classList.remove('animate-shake');
+                        void block.offsetWidth;
+                        block.classList.add('animate-shake', 'border-rose-500');
+                        block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    showToast(`尚有未完成的任務目標，請先完成本頁所有必選題！`, 'error');
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function nextStage() {
+            if (!validateCurrentStage()) return;
+
+            const currentStage = getChapterObj(currentChapterNum);
+            if (!unlockedBadges.has(currentStage.id)) {
+                unlockedBadges.add(currentStage.id);
+                showToast(`解鎖章節徽章：【${currentStage.badgeName}】！`, 'badge');
+            }
+
+            if (currentChapterNum < 4) {
+                if (currentChapterNum === 2) {
+                    recalculateBranching();
+                }
+                currentChapterNum++;
+                renderStage();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                completeAdventure();
+            }
+        }
+
+        function prevStage() {
+            if (currentChapterNum > 1) {
+                playSound('click');
+                currentChapterNum--;
+                renderStage();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+
+        // ==========================================
+        // 8. 通關結算、資料存檔與遠端同步
+        // ==========================================
+        function completeAdventure() {
+            playSound('victory');
+            updateHUD(true);
+
+            document.getElementById('stage-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            // 計算三維傾向百分比（總權重為 5 分）
+            const totalWeight = Math.max(1, branchScores.A + branchScores.B + branchScores.C);
+            const pctA = Math.round((branchScores.A / totalWeight) * 100);
+            const pctB = Math.round((branchScores.B / totalWeight) * 100);
+            const pctC = Math.round((branchScores.C / totalWeight) * 100);
+
+            setTimeout(() => {
+                document.getElementById('score-a-text').textContent = `${pctA}%`;
+                document.getElementById('score-a-bar').style.width = `${pctA}%`;
+
+                document.getElementById('score-b-text').textContent = `${pctB}%`;
+                document.getElementById('score-b-bar').style.width = `${pctB}%`;
+
+                document.getElementById('score-c-text').textContent = `${pctC}%`;
+                document.getElementById('score-c-bar').style.width = `${pctC}%`;
+            }, 200);
+
+            // 根據觸發的隱蔽路徑揭曉玩家屬性
+            let title = "穩健秩序守護者";
+            let branchLabel = "隱藏觸發路線：路徑 A（傳統穩定規範管理）";
+            let icon = "fa-landmark";
+            let desc = "在「命運十字路口」中，你的直覺選擇展現了對明確規範、穩定節奏與可預期回報的重視。相比即時排名競爭，你更傾向在規則清楚的環境下穩健發揮實力。";
+
+            if (activeBranch === "B") {
+                title = "任務賞金獵人";
+                branchLabel = "隱藏觸發路線：路徑 B（任務積分與獎勵管理）";
+                icon = "fa-trophy";
+                desc = "在「命運十字路口」中，你的直覺反應展現了對即時成就回饋與挑戰目標的熱情！任務拆解、徽章榮譽與實質獎勵能有效點燃你的工作動能。";
+            } else if (activeBranch === "C") {
+                title = "無限成長冒險家";
+                branchLabel = "隱藏觸發路線：路徑 C（經驗值與職涯升級管理）";
+                icon = "fa-angles-up";
+                desc = "在「命運十字路口」中，你展現了著眼於長期累積與職涯晉升的特質！只要努力能轉化為明確的升級門檻與薪資發展，你便願意主動迎接挑戰。";
+            }
+
+            document.getElementById('result-archetype-title').textContent = title;
+            document.getElementById('result-branch-tag').textContent = branchLabel;
+            document.getElementById('result-archetype-icon').innerHTML = `<i class="fa-solid ${icon}"></i>`;
+            document.getElementById('result-archetype-desc').textContent = desc;
+
+            // 渲染結果頁徽章櫃
+            const stages = getActiveStagesList();
+            document.getElementById('result-badges-grid').innerHTML = stages.map(s => `
+                <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-2.5 flex flex-col items-center text-center">
+                    <i class="fa-solid ${s.badgeIcon} ${s.badgeColor} text-lg mb-1"></i>
+                    <span class="text-[11px] font-bold text-slate-200 leading-tight">${s.badgeName}</span>
+                </div>
+            `).join('');
+
+            // 渲染作答明細
+            renderAnswersReview();
+
+            // 儲存本機紀錄並嘗試同步至 Google 試算表
+            const recordPayload = buildRecordPayload(title, pctA, pctB, pctC);
+            saveRecordLocally(recordPayload);
+            syncToGoogleSheets(recordPayload);
+        }
+
+        function buildRecordPayload(archetypeTitle, pctA, pctB, pctC) {
+            return {
+                timestamp: new Date().toLocaleString('zh-TW'),
+                branch: activeBranch,
+                archetype: archetypeTitle,
+                scoreA: `${pctA}%`,
+                scoreB: `${pctB}%`,
+                scoreC: `${pctC}%`,
+                Q1: answers["Q1"] || "",
+                Q2: answers["Q2"] || "",
+                Q3: answers["Q3"] || "",
+                Q4: answers["Q4"] || "",
+                Q5_A: answers["Q5_A"] || "",
+                Q6_A: answers["Q6_A"] || "",
+                Q7_A: answers["Q7_A"] || "",
+                Q5_B: answers["Q5_B"] || "",
+                Q6_B: answers["Q6_B"] || "",
+                Q7_B: answers["Q7_B"] || "",
+                Q5_C: answers["Q5_C"] || "",
+                Q6_C: answers["Q6_C"] || "",
+                Q7_C: answers["Q7_C"] || "",
+                Q8: Array.isArray(answers["Q8"]) ? answers["Q8"].join(" | ") : "",
+                Q9: answers["Q9"] || "",
+                Q10: answers["Q10"] || "",
+                Q11: Array.isArray(answers["Q11"]) ? answers["Q11"].join(" | ") : "",
+                Q12: answers["Q12"] || "",
+                Q13: answers["Q13"] || ""
+            };
+        }
+
+        function renderAnswersReview() {
+            const box = document.getElementById('answers-review-box');
+            const stages = getActiveStagesList();
+            let html = '';
+            stages.forEach(s => {
+                html += `<div class="text-xs font-bold text-rpg-neon pt-2">${s.title}</div>`;
+                s.questions.forEach(q => {
+                    let ans = answers[q.id];
+                    if (Array.isArray(ans)) ans = ans.join('、');
+                    if (!ans || ans.trim() === '') ans = '（未填寫）';
+                    html += `
+                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 text-xs">
+                            <div class="text-slate-400 mb-1">${q.text}</div>
+                            <div class="text-amber-300 font-bold">回答：${ans}</div>
+                        </div>
+                    `;
+                });
+            });
+            box.innerHTML = html;
+        }
+
+        function toggleAnswersReview() {
+            playSound('click');
+            document.getElementById('answers-review-box').classList.toggle('hidden');
+        }
+
+        // ==========================================
+        // 9. 研究者專用資料收集（Google Sheets & LocalStorage CSV）
+        // ==========================================
+        function getLocalRecords() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || "[]");
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function updateLocalRecordsBadge() {
+            const count = getLocalRecords().length;
+            const dot = document.getElementById('db-count-dot');
+            const countSpan = document.getElementById('local-records-count');
+            if (countSpan) countSpan.textContent = count;
+            if (dot) {
+                if (count > 0) {
+                    dot.textContent = count;
+                    dot.classList.remove('hidden');
+                } else {
+                    dot.classList.add('hidden');
+                }
+            }
+        }
+
+        function saveRecordLocally(payload) {
+            try {
+                const records = getLocalRecords();
+                records.push(payload);
+                localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
+                updateLocalRecordsBadge();
+            } catch (e) {
+                console.warn("Local storage save failed", e);
+            }
+        }
+
+        async function syncToGoogleSheets(payload) {
+            const gasUrl = localStorage.getItem(STORAGE_KEY_GAS_URL);
+            const statusEl = document.getElementById('sync-status-badge');
+            if (!gasUrl) {
+                if (statusEl) statusEl.textContent = "（資料已暫存於本機，點擊右上角齒輪可設定 Google 試算表自動同步）";
+                return;
+            }
+
+            if (statusEl) statusEl.textContent = "（正在同步至雲端試算表...）";
+            try {
+                await fetch(gasUrl, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify(payload)
+                });
+                if (statusEl) statusEl.textContent = "（✓ 已自動同步至雲端試算表）";
+            } catch (err) {
+                if (statusEl) statusEl.textContent = "（雲端同步失敗，資料已安全備份於本機）";
+            }
+        }
+
+        function openResearcherModal() {
+            playSound('click');
+            document.getElementById('gas-url-input').value = localStorage.getItem(STORAGE_KEY_GAS_URL) || "";
+            updateLocalRecordsBadge();
+            document.getElementById('researcher-modal').classList.remove('hidden');
+        }
+
+        function closeResearcherModal() {
+            playSound('click');
+            document.getElementById('researcher-modal').classList.add('hidden');
+        }
+
+        function saveGasUrl() {
+            const url = document.getElementById('gas-url-input').value.trim();
+            if (url) {
+                localStorage.setItem(STORAGE_KEY_GAS_URL, url);
+                showToast("已儲存 Google Apps Script 串接網址！", "success");
+            } else {
+                localStorage.removeItem(STORAGE_KEY_GAS_URL);
+                showToast("已清除串接網址。", "info");
+            }
+        }
+
+        function copyGasTemplate() {
+            const scriptCode = `function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  var headers = ["timestamp","branch","archetype","scoreA","scoreB","scoreC","Q1","Q2","Q3","Q4","Q5_A","Q6_A","Q7_A","Q5_B","Q6_B","Q7_B","Q5_C","Q6_C","Q7_C","Q8","Q9","Q10","Q11","Q12","Q13"];
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+  }
+  var row = headers.map(function(h) { return data[h] || ""; });
+  sheet.appendRow(row);
+  return ContentService.createTextOutput(JSON.stringify({status: "success"})).setMimeType(ContentService.MimeType.JSON);
+}`;
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = scriptCode;
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast("已複製 Apps Script 程式碼！請貼入試算表擴充功能並部署為網頁應用程式。", "success");
+            } catch (e) {
+                showToast("複製失敗，請手動複製。", "error");
+            }
+        }
+
+        function clearLocalRecords() {
+            localStorage.removeItem(STORAGE_KEY_RECORDS);
+            updateLocalRecordsBadge();
+            showToast("已清空本機累積紀錄。", "info");
+        }
+
+        function recordsToCSV(records) {
+            const headers = ["timestamp","branch","archetype","scoreA","scoreB","scoreC","Q1","Q2","Q3","Q4","Q5_A","Q6_A","Q7_A","Q5_B","Q6_B","Q7_B","Q5_C","Q6_C","Q7_C","Q8","Q9","Q10","Q11","Q12","Q13"];
+            const headerLabels = ["填答時間","觸發隱蔽路徑","鑑定職場人格","穩定規範傾向(A)","即時競賽傾向(B)","成長升遷傾向(C)","Q1_年級","Q2_聽過遊戲化","Q3_工作節奏偏好","Q4_動力來源偏好","Q5_A_長期動力","Q6_A_單調感","Q7_A_年資公平性","Q5_B_排行榜偏好","Q6_B_最吸引獎勵","Q7_B_低排名挫折","Q5_C_升職加薪動力","Q6_C_承接額外專案","Q7_C_職涯目標明確","Q8_擔憂問題(複選)","Q9_失去工作興趣","Q10_無獎勵熱情","Q11_避免負面影響(複選)","Q12_未來加入意願","Q13_建議"];
+            
+            const rows = records.map(rec => 
+                headers.map(h => `"${String(rec[h] || "").replace(/"/g, '""')}"`).join(",")
+            );
+            return "\uFEFF" + headerLabels.join(",") + "\n" + rows.join("\n");
+        }
+
+        function exportAllLocalCSV() {
+            const records = getLocalRecords();
+            if (records.length === 0) {
+                showToast("目前本機尚無任何通關紀錄可匯出！", "error");
+                return;
+            }
+            const csv = recordsToCSV(records);
+            triggerCsvDownload(csv, `隱蔽式分流問卷總表_共${records.length}筆_${new Date().toISOString().slice(0,10)}.csv`);
+            showToast(`已匯出共 ${records.length} 筆受訪者數據！`, "success");
+        }
+
+        function triggerCsvDownload(csvContent, filename) {
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // ==========================================
+        // 10. 單筆數據複製、下載與重置
+        // ==========================================
+        function copyResultsText() {
+            let lines = ["=== RPG 職場冒險：隱蔽式情境分流問卷結果 ==="];
+            lines.push(`觸發路徑與人格：${document.getElementById('result-archetype-title').textContent} (${document.getElementById('result-branch-tag').textContent})`);
+            lines.push(`傾向能量分布：穩定規範(A) ${document.getElementById('score-a-text').textContent} | 即時競賽(B) ${document.getElementById('score-b-text').textContent} | 成長升遷(C) ${document.getElementById('score-c-text').textContent}`);
+            lines.push("----------------------------------------");
+
+            const stages = getActiveStagesList();
+            stages.forEach(s => {
+                s.questions.forEach(q => {
+                    let ans = answers[q.id];
+                    if (Array.isArray(ans)) ans = ans.join('; ');
+                    if (!ans || ans.trim() === '') ans = '無';
+                    lines.push(`${q.text} => ${ans}`);
+                });
+            });
+
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = lines.join('\n');
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast('已成功複製本次填答結果到剪貼簿！', 'success');
+            } catch (err) {
+                showToast('複製失敗，請手動展開明細複製。', 'error');
+            }
+        }
+
+        function downloadCSV() {
+            const title = document.getElementById('result-archetype-title').textContent;
+            const pctA = parseInt(document.getElementById('score-a-text').textContent) || 0;
+            const pctB = parseInt(document.getElementById('score-b-text').textContent) || 0;
+            const pctC = parseInt(document.getElementById('score-c-text').textContent) || 0;
+            const singleRecord = [buildRecordPayload(title, pctA, pctB, pctC)];
+            const csv = recordsToCSV(singleRecord);
+            triggerCsvDownload(csv, `RPG職場試煉結果_${activeBranch}路線_${new Date().toISOString().slice(0,10)}.csv`);
+            showToast('CSV 數據檔已開始下載！', 'success');
+        }
+
+        function restartAdventure() {
+            playSound('click');
+            answers = {};
+            branchScores = { A: 0, B: 0, C: 0 };
+            activeBranch = "A";
+            unlockedBadges.clear();
+            currentLevel = 1;
+            currentChapterNum = 1;
+            updateHUD(false);
+            document.getElementById('hud-stage-tag').textContent = "準備啟程";
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('welcome-screen').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 頁面載入時初始化 HUD 徽章槽位與本機樣本計數
+        window.onload = function() {
+            renderHudBadges();
+            updateLocalRecordsBadge();
+        };
+    </script>
+</body>
+</html>
